@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>漫漫長夜原型 v10.0 - 寂靜求生</title>
+  <style>
+    :root {
+      --bg: #070c17;
+      --panel: rgba(18, 29, 49, 0.92);
+      --panel-solid: #111c30;
+      --card: rgba(9, 16, 30, 0.85);
+      --text: #e6eef8;
+      --muted: #8fa3be;
+      --accent: #38bdf8;
+      --accent-2: #67e8f9;
+      --gold: #fbbf24;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --border: rgba(148, 163, 184, 0.22);
+      --shadow: 0 12px 32px rgba(2, 6, 23, 0.48);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 18% 0%, rgba(56, 189, 248, 0.14), transparent 42%),
+        radial-gradient(circle at 85% 15%, rgba(99, 102, 241, 0.12), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+      display: grid;
+      grid-template-columns: 1fr 455px;
+      gap: 16px;
+      min-height: 100vh;
+      padding: 16px;
+    }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+
+    .left-col { display: flex; flex-direction: column; gap: 11px; min-width: 0; }
+    .hud-top {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      font-size: 13px; background: var(--panel); backdrop-filter: blur(10px);
+      padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow);
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.22); font-weight: 600;
+    }
+    .badge.gold { color: var(--gold); border-color: rgba(251, 191, 36, 0.35); }
+    .badge.trader-on { color: #34d399; border-color: rgba(52, 211, 153, 0.42); }
+    .badge.trader-off { color: var(--muted); }
+
+    .canvas-wrap {
+      position: relative; border-radius: 14px; overflow: hidden;
+      border: 1px solid var(--border); background: #060c18; box-shadow: var(--shadow);
+    }
+    canvas#game { width: 100%; height: 535px; display: block; cursor: crosshair; }
+    .minimap {
+      position: absolute; top: 12px; right: 12px; width: 176px; height: 106px;
+      background: rgba(7, 13, 25, 0.88); border: 1px solid rgba(148, 163, 184, 0.42);
+      border-radius: 10px; pointer-events: none;
+    }
+    .toast {
+      position: absolute; left: 14px; bottom: 14px; max-width: 440px;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.95));
+      border: 1px solid rgba(251, 191, 36, 0.55); border-radius: 11px;
+      padding: 10px 14px; font-size: 12.5px; line-height: 1.45; box-shadow: var(--shadow);
+      opacity: 0; transform: translateY(8px); transition: all 0.25s ease; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .hotbar {
+      display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px;
+      background: var(--panel); padding: 8px; border-radius: 12px; border: 1px solid var(--border);
+    }
+    .stage-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .stage-btn {
+      background: var(--panel); border: 1px solid var(--border); color: var(--text);
+      padding: 8px 9px; border-radius: 11px; cursor: pointer; font-size: 12px; text-align: center;
+    }
+    .stage-btn.active { border-color: var(--accent); background: linear-gradient(180deg, rgba(14, 116, 144, 0.45), rgba(15, 23, 42, 0.92)); }
+
+    .right-col { display: flex; flex-direction: column; gap: 11px; max-height: calc(100vh - 32px); overflow-y: auto; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 13px; box-shadow: var(--shadow); }
+    .panel-title { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; margin-bottom: 9px; }
+    .bar-wrap { margin-bottom: 6px; }
+    .bar-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px; }
+    .bar { height: 9px; background: var(--card); border-radius: 999px; overflow: hidden; }
+    .bar > div { height: 100%; transition: width 0.22s ease; }
+
+    .compact-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    button {
+      background: linear-gradient(180deg, rgba(43, 60, 86, 0.92), rgba(29, 41, 61, 0.95));
+      color: var(--text); border: 1px solid rgba(148, 163, 184, 0.26); border-radius: 9px;
+      padding: 6px 8px; cursor: pointer; font-size: 12px;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.equipped { border-color: var(--ok); background: rgba(22, 101, 52, 0.72); }
+    button.trader-btn { border-color: rgba(52, 211, 153, 0.45); color: #a7f3d0; }
+    button.quest-btn { border-color: rgba(251, 191, 36, 0.45); color: #fde68a; }
+
+    .inv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+    .item-btn {
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      padding: 8px 6px; background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px; font-size: 11px;
+    }
+    .item-btn .ico { font-size: 18px; }
+    .item-btn .cnt { color: var(--accent-2); font-weight: 700; }
+    .item-btn .sub { font-size: 10px; color: var(--muted); }
+    .item-btn .sub.rot { color: #f87171; }
+    .item-btn .sub.warn { color: #fbbf24; }
+
+    .log {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 10px; padding: 9px 11px; height: 130px; overflow-y: auto;
+      font-size: 12px; line-height: 1.58; color: var(--muted);
+    }
+
+    .overlay {
+      display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.84);
+      backdrop-filter: blur(6px); z-index: 100; align-items: center; justify-content: center; padding: 18px;
+    }
+    .modal {
+      background: var(--panel-solid); border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 15px; padding: 20px; max-width: 780px; width: 100%; max-height: 86vh; overflow-y: auto;
+    }
+    .pause-box { text-align: center; max-width: 390px; }
+    .entry {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px; padding: 12px 14px; margin-bottom: 9px; font-size: 13px; line-height: 1.55;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .mat-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; background: var(--card);
+      border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 10px;
+      padding: 10px 12px; margin-bottom: 12px; font-size: 12.5px;
+    }
+    .req-ok { color: #86efac; }
+    .req-no { color: #fca5a5; }
+    .tier-low { border-left: 4px solid #38bdf8; }
+    .tier-mid { border-left: 4px solid #fbbf24; }
+    .tier-high { border-left: 4px solid #f43f5e; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+    .tabs button.active { background: #0369a1; border-color: #38bdf8; }
+    .key-row {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--card); padding: 8px 12px; border-radius: 9px; margin-bottom: 6px; font-size: 13px;
+    }
+    @media (max-width: 1160px) { body { grid-template-columns: 1fr; } .hotbar { grid-template-columns: repeat(4, 1fr); } }
+  </style>
+</head>
+<body>
+  <div class="left-col">
+    <div class="hud-top">
+      <span id="statusText">第 1 天｜08:00｜室外</span>
+      <span class="badge gold" id="coinsBadge">🪙 0 幣</span>
+      <span class="badge" id="questCycleBadge">📋 任務刷新：剩 5 天</span>
+      <span class="badge trader-off" id="traderBadge">🧳 商人：冷卻中</span>
+      <span id="equipText">武器：🗡️ 小刀(100)</span>
+      <span id="tempText">體感：-12°C</span>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="game" width="960" height="535"></canvas>
+      <canvas id="minimap" class="minimap" width="176" height="106"></canvas>
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <div class="hotbar" id="hotbar"></div>
+    <div class="stage-bar" id="stageBar"></div>
+  </div>
+
+  <div class="right-col">
+    <div class="panel">
+      <div class="panel-title">
+        <span>📊 生存狀態與資訊</span>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;">
+          <button class="trader-btn" title="與流浪商人買賣物資" onclick="openTraderModal()">🧳 商人</button>
+          <button class="quest-btn" title="查看委託任務（自動領取獎勵）" onclick="openQuestsModal()">📋 任務</button>
+          <button title="道具圖鑑（查看獲取方式）" onclick="openItemDexModal()">🧰 道具</button>
+          <button title="在建築物內開啟製作台" onclick="openCraftModal()">🛠️ 製作</button>
+          <button title="詳細遊戲說明" onclick="openGuideModal()">📘</button>
+          <button title="自訂快捷鍵" onclick="openKeybindModal()">⌨️</button>
+          <button title="生物圖鑑" onclick="openCodex()">📖</button>
+          <button title="更新紀錄" onclick="openChangelog()">🆕</button>
+        </div>
+      </div>
+      <div class="bar-wrap"><div class="bar-label"><span>體溫／生命</span><span id="hpVal">100</span></div><div class="bar"><div id="hpBar" style="width:100%;background:linear-gradient(90deg,#16a34a,#4ade80)"></div></div></div>
+      <div class="bar-wrap"><div class="bar-label"><span>體力</span><span id="stamVal">100</span></div><div class="bar"><div id="stamBar" style="width:100%;background:linear-gradient(90deg,#7e22ce,#c084fc)"></div></div></div>
+      <div class="bar-wrap"><div class="bar-label"><span>疲勞值（高會降準度與耗體）</span><span id="fatigueVal">0</span></div><div class="bar"><div id="fatigueBar" style="width:0%;background:linear-gradient(90deg,#f97316,#ef4444)"></div></div></div>
+      <div class="bar-wrap"><div class="bar-label"><span>水分</span><span id="waterVal">100</span></div><div class="bar"><div id="waterBar" style="width:100%;background:linear-gradient(90deg,#0284c7,#38bdf8)"></div></div></div>
+      <div class="bar-wrap"><div class="bar-label"><span>飽食度</span><span id="foodVal">100</span></div><div class="bar"><div id="foodBar" style="width:100%;background:linear-gradient(90deg,#d97706,#fbbf24)"></div></div></div>
+      <div id="infoSummary" style="font-size:12px;color:#cbd5e1;line-height:1.65;margin-top:6px;"></div>
+      <div id="trapLootBox" style="font-size:12px;color:#fde68a;line-height:1.5;margin-top:4px;"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span>⚡ 行動欄（懸停看說明）</span></div>
+      <div class="compact-actions">
+        <button title="搜刮搜刮範圍內的物資點" onclick="searchNearestNode()">搜刮</button>
+        <button title="使用斧頭伐木（消耗 10 耐久）" onclick="chopWood()">伐木</button>
+        <button title="在腳邊放置捕獸夾" onclick="placeTrap()">放陷阱</button>
+        <button title="回收已放捕獸夾（消耗 12 耐久）" onclick="retrieveTrap()">收陷阱</button>
+        <button title="在建築內睡 4 小時（破碎建築易被寒風驚醒）" onclick="sleepHours()">睡 4 時</button>
+        <button title="烤熟最舊的生獸肉" onclick="cookMeat()">烤獸肉</button>
+        <button title="烤熟最舊的生魚肉" onclick="cookFish()">烤魚肉</button>
+        <button title="領取陷阱捕獲物資" onclick="claimTrapLoot()" style="background:rgba(22,101,52,0.72);">領獲物</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <span>🎒 物資背包（顯示保鮮度，獲得才出現）</span>
+        <button id="toggleInvBtn" onclick="toggleInv()">收合</button>
+      </div>
+      <div id="invBody"><div class="inv-grid" id="invGrid"></div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span>📜 生存紀錄</span></div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <!-- 彈窗群 -->
+  <div class="overlay" id="traderOverlay" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div><h3 style="margin:0;color:#34d399;">🧳 流浪商人・伊凡</h3><div id="traderSub" style="font-size:12px;color:var(--muted);"></div></div>
+        <button onclick="document.getElementById('traderOverlay').style.display='none'">關閉</button>
+      </div>
+      <div class="tabs">
+        <button id="tabBuy" class="active" onclick="switchTraderTab('buy')">向商人購買</button>
+        <button id="tabSell" onclick="switchTraderTab('sell')">賣出物資／昆蟲（少量額度）</button>
+      </div>
+      <div id="traderList"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="questOverlay" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div><h3 style="margin:0;color:var(--gold);">📋 委託任務（達成自動領取，每 5 天刷新）</h3><div id="questSub" style="font-size:12px;color:var(--muted);"></div></div>
+        <button onclick="document.getElementById('questOverlay').style.display='none'">關閉</button>
+      </div>
+      <div id="questList"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="craftOverlay" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;color:var(--accent);">🛠️ 建築內製作台</h3>
+        <button onclick="document.getElementById('craftOverlay').style.display='none'">關閉</button>
+      </div>
+      <div class="mat-bar" id="craftMatBar"></div>
+      <div id="craftList"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="itemDexOverlay" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 style="margin:0;color:var(--accent);">🧰 道具圖鑑（大致獲取方式）</h3><button onclick="document.getElementById('itemDexOverlay').style.display='none'">關閉</button></div><div id="itemDexList"></div></div>
+  </div>
+  <div class="overlay" id="guideOverlay" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 style="margin:0;color:var(--accent);">📘 詳細遊戲說明</h3><button onclick="document.getElementById('guideOverlay').style.display='none'">關閉</button></div>
+      <div class="entry"><div><b>保鮮度</b>：生肉、魚肉與罐頭會隨時間掉新鮮度，過期或低保鮮食用會提高中毒機率。<br><b>疲勞值</b>：疲勞越高射擊越易偏斜、跑步耗體更快；在<b>破碎建築</b>睡覺容易被寒風驚醒。</div></div>
+    </div>
+  </div>
+  <div class="overlay" id="pauseOverlay">
+    <div class="modal pause-box">
+      <h2 style="margin-top:0;color:var(--accent);">⏸ 遊戲已暫停</h2>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
+        <button onclick="setPaused(false)" style="background:#0369a1;padding:10px;">▶ 繼續遊戲</button>
+        <button onclick="resetGame()" style="background:#7f1d1d;padding:10px;">🔄 重新開始</button>
+      </div>
+    </div>
+  </div>
+  <div class="overlay" id="swapOverlay">
+    <div class="modal pause-box">
+      <h3 style="margin-top:0;color:var(--warn);">🔄 裝備槽已滿，是否交換？</h3>
+      <p id="swapDesc" style="font-size:13px;"></p>
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:14px;">
+        <button id="swapConfirmBtn" style="background:#15803d;padding:9px 16px;">交換</button>
+        <button onclick="document.getElementById('swapOverlay').style.display='none'" style="padding:9px 16px;">放棄</button>
+      </div>
+    </div>
+  </div>
+  <div class="overlay" id="keybindOverlay" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 style="margin:0;color:var(--accent);">⌨️ 修改快捷鍵</h3><button onclick="document.getElementById('keybindOverlay').style.display='none'">關閉</button></div><div id="keybindList"></div></div>
+  </div>
+  <div class="overlay" id="mapOverlay" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 style="margin:0;color:var(--accent);">🗺️ 大熊島世界地圖</h3><button onclick="document.getElementById('mapOverlay').style.display='none'">關閉</button></div><canvas id="worldMapCanvas" width="660" height="340" style="width:100%;border-radius:10px;"></canvas></div>
+  </div>
+  <div class="overlay" id="infoOverlay" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 id="infoModalTitle" style="margin:0;color:var(--accent);">資訊</h3><button onclick="document.getElementById('infoOverlay').style.display='none'">關閉</button></div><div id="infoModalBody"></div></div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
+    const mini = document.getElementById("minimap"), mctx = mini.getContext("2d");
+    const WORLD_W = 1400, WORLD_H = 820, GAME_MINS_PER_REAL_SEC = 0.4, LOOT_RADIUS = 130;
+
+    const STAGES = [
+      { id: "cabin", name: "避難小屋", costStam: 5, costMin: 15, desc: "兔/狐/建築", bg: "#142034", spawns: ["rabbit", "fox"] },
+      { id: "forest", name: "冰封林道", costStam: 14, costMin: 40, desc: "狼/野豬/狐", bg: "#112230", spawns: ["wolf", "boar", "fox"] },
+      { id: "lake", name: "冰湖釣場", costStam: 16, costMin: 50, desc: "魚群/兔", bg: "#0e293e", spawns: ["fish_trout", "fish_char", "fish_bass", "rabbit"] },
+      { id: "highland", name: "高地獵場", costStam: 22, costMin: 65, desc: "熊/麋鹿/狼", bg: "#1a2339", spawns: ["bear", "elk", "wolf"] }
+    ];
+
+    const CREATURES = {
+      bear: { name: "灰熊", icon: "🐻", color: "#78350f", type: "頂級掠食者", detectR: 280, atkR: 44, dmg: 24, hp: 120, baseMeat: 8, baseLeather: 5, desc: "高血量高傷害，掉落大量獸肉與皮革。" },
+      elk: { name: "麋鹿", icon: "🦌", color: "#f59e0b", type: "大型草食", detectR: 230, atkR: 34, dmg: 0, hp: 60, baseMeat: 5, baseLeather: 3, desc: "會逃跑，建議用捕獸夾。" },
+      boar: { name: "野豬", icon: "🐗", color: "#d97706", type: "中型雜食", detectR: 165, atkR: 36, dmg: 12, hp: 48, baseMeat: 3, baseLeather: 2, desc: "受擊後反擊。" },
+      wolf: { name: "荒野狼", icon: "🐺", color: "#cbd5e1", type: "肉食掠食者", detectR: 310, atkR: 38, dmg: 14, hp: 38, baseMeat: 2, baseLeather: 1, desc: "主動追擊。" },
+      fox: { name: "雪狐", icon: "🦊", color: "#fb923c", type: "小型掠食", detectR: 210, atkR: 28, dmg: 4, hp: 22, baseMeat: 1, baseLeather: 1, desc: "警覺高易逃跑。" },
+      rabbit: { name: "雪兔", icon: "🐇", color: "#f1f5f9", type: "小型獵物", detectR: 180, atkR: 24, dmg: 0, hp: 12, baseMeat: 1, baseLeather: 1, desc: "適合陷阱捕捉。" },
+      fish_trout: { name: "冰湖虹鱒", icon: "🐟", color: "#38bdf8", type: "魚類", detectR: 110, atkR: 28, dmg: 0, hp: 15, baseMeat: 1, baseLeather: 0, desc: "冰湖常見魚類。" },
+      fish_char: { name: "極地紅點鮭", icon: "🐠", color: "#fb7185", type: "魚類", detectR: 110, atkR: 28, dmg: 0, hp: 20, baseMeat: 2, baseLeather: 0, desc: "冰湖肥美魚類。" },
+      fish_bass: { name: "黑鱸魚", icon: "🐡", color: "#4ade80", type: "魚類", detectR: 110, atkR: 28, dmg: 0, hp: 20, baseMeat: 2, baseLeather: 0, desc: "低光活躍。" }
+    };
+
+    const ITEM_DEX = [
+      { ico: "🗡️", name: "小刀", src: "開局持有；近戰防身，使用會扣耐久。" },
+      { ico: "🔫", name: "獵槍／子彈", src: "搜刮建築或物資點取得；商人亦可兌換。" },
+      { ico: "🪓", name: "斧頭", src: "搜刮物資點取得；用於伐木。" },
+      { ico: "🪤", name: "捕獸夾", src: "搜刮取得或建築內製作；可放置與回收。" },
+      { ico: "⚙️", name: "廢料", src: "搜刮物資點取得；建築內製作與商人交易。" },
+      { ico: "🪵", name: "木材", src: "搜刮或斧頭伐木取得；用於生火與製作。" },
+      { ico: "🩹", name: "緊急繃帶", src: "建築內製作或商人兌換；回復生命。" },
+      { ico: "🥫", name: "軍用罐頭", src: "搜刮或商人兌換；可加熱成熱罐頭，會隨時間掉保鮮度。" },
+      { ico: "🪲", name: "寒霜甲蟲／冰苔螢蛾／雪松天牛", src: "搜刮機率獲得；僅供向流浪商人交易。" }
+    ];
+
+    const QUEST_POOL = (() => {
+      const list = [];
+      for (let i = 1; i <= 30; i++) {
+        const m = i % 5;
+        if (m === 1) list.push({ id: `L${i}`, tier: "low", name: `低階委託・搜刮 #${i}`, desc: "累計搜刮 3 次", coins: 10, bonus: { scrap: 1 }, check: s => s.stats.searches >= 3 });
+        else if (m === 2) list.push({ id: `L${i}`, tier: "low", name: `低階委託・生火 #${i}`, desc: "累計生火 1 次", coins: 10, bonus: { matches: 1 }, check: s => s.stats.fires >= 1 });
+        else if (m === 3) list.push({ id: `L${i}`, tier: "low", name: `低階委託・料理 #${i}`, desc: "累計烹飪 2 次", coins: 12, bonus: { wood: 1 }, check: s => s.stats.cooks >= 2 });
+        else if (m === 4) list.push({ id: `L${i}`, tier: "low", name: `低階委託・初獵 #${i}`, desc: "累計狩獵 1 隻", coins: 14, bonus: { ammo: 1 }, check: s => s.stats.kills >= 1 });
+        else list.push({ id: `L${i}`, tier: "low", name: `低階委託・拾蟲 #${i}`, desc: "收集 1 隻交易昆蟲", coins: 12, bonus: { scrap: 1 }, check: s => s.stats.bugs >= 1 });
+      }
+      for (let i = 1; i <= 15; i++) {
+        const m = i % 3;
+        if (m === 1) list.push({ id: `M${i}`, tier: "mid", name: `中階委託・工匠 #${i}`, desc: "完成 2 次製作", coins: 24, bonus: { scrap: 2 }, check: s => s.stats.crafts >= 2 });
+        else if (m === 2) list.push({ id: `M${i}`, tier: "mid", name: `中階委託・商路 #${i}`, desc: "完成 2 次交易", coins: 26, bonus: { canned: 1 }, check: s => s.stats.trades >= 2 });
+        else list.push({ id: `M${i}`, tier: "mid", name: `中階委託・獵手 #${i}`, desc: "累計狩獵 4 隻", coins: 28, bonus: { ammo: 2 }, check: s => s.stats.kills >= 4 });
+      }
+      for (let i = 1; i <= 5; i++) {
+        list.push({ id: `H${i}`, tier: "high", name: `高階委託・傳說 #${i}`, desc: "狩獵 8 隻且製作 4 次", coins: 55, bonus: { bandages: 2, scrap: 3 }, check: s => s.stats.kills >= 8 && s.stats.crafts >= 4 });
+      }
+      return list;
+    })();
+
+    const TRADER_BUY = [
+      { name: "🥫 軍用罐頭", cost: 12, desc: "飽食 +32（新鮮度 100%）", fn: s => s.foodStacks.canned.push(100) },
+      { name: "🫗 淨化飲水", cost: 10, desc: "水分 +40", fn: s => s.cleanWater++ },
+      { name: "🔫 獵槍子彈 x3", cost: 18, desc: "子彈 +3", fn: s => s.ammo += 3 },
+      { name: "⚙️ 精煉廢料 x3", cost: 14, desc: "廢料 +3", fn: s => s.scrap += 3 },
+      { name: "🔧 裝備全修 +50", cost: 22, desc: "修復武器與斧頭", fn: s => {
+        if (s.weaponSlot) s.weaponSlot.durability = Math.min(100, s.weaponSlot.durability + 50);
+        if (s.axeSlot) s.axeSlot.durability = Math.min(100, s.axeSlot.durability + 50);
+      }}
+    ];
+    const TRADER_SELL = [
+      { key: "bugBeetle", name: "🪲 寒霜甲蟲", price: 12, limit: 3 },
+      { key: "bugMoth", name: "🦋 冰苔螢蛾", price: 15, limit: 3 },
+      { key: "bugLonghorn", name: "🐞 雪松天牛", price: 18, limit: 2 },
+      { key: "leather", name: "🟫 獸皮", price: 7, limit: 2 },
+      { key: "scrap", name: "⚙️ 廢料", price: 4, limit: 3 }
+    ];
+
+    const KEY_LABELS = { search: "搜刮", hunt: "狩獵", fireBuilding: "屋內火", fireOutdoor: "野外火", boil: "煮水", craft: "製作", trader: "商人", map: "地圖", pause: "暫停" };
+    let keybinds = { search: "e", hunt: "h", fireBuilding: "f", fireOutdoor: "g", boil: "b", craft: "c", trader: "t", map: "m", pause: "escape" };
+    let listeningKeyAction = null, traderTab = "buy";
+    let state, paused = false, invCollapsed = false, realAcc = 0, isSprinting = false, toastTimer = null;
+
+    function showToast(msg) { const el = document.getElementById("toast"); el.innerHTML = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 3500); }
+    function logMsg(msg) { const el = document.getElementById("log"); el.innerHTML = `<div>• ${msg}</div>` + el.innerHTML; }
+    function setPaused(v) { if (state.dead && v) return; paused = v; document.getElementById("pauseOverlay").style.display = paused ? "flex" : "none"; }
+    function toggleInv() { invCollapsed = !invCollapsed; document.getElementById("invBody").style.display = invCollapsed ? "none" : "block"; document.getElementById("toggleInvBtn").textContent = invCollapsed ? "展開" : "收合"; }
+    function getPhase(mins) { const h = (mins % 1440) / 60; return h >= 5 && h < 7.5 ? "黎明" : h >= 7.5 && h < 17 ? "白天" : h >= 17 && h < 19.5 ? "黃昏" : "黑夜"; }
+    function rollFiveQuests() { const pick = (a, n) => [...a].sort(() => Math.random() - 0.5).slice(0, n); return [...pick(QUEST_POOL.filter(q => q.tier === "low"), 2), ...pick(QUEST_POOL.filter(q => q.tier === "mid"), 2), ...pick(QUEST_POOL.filter(q => q.tier === "high"), 1)].map(q => ({ ...q, claimed: false })); }
+    function createBuildings() { return [{ id: "normal_b", kind: "normal", name: "普通建築物", x: 180, y: 180, w: 230, h: 155, fireLeft: 0, burnAdd: 240 }, { id: "ruin_b", kind: "ruin", name: "破碎建築物", x: 960, y: 500, w: 220, h: 150, fireLeft: 0, burnAdd: 90 }]; }
+    function createNodes() { return [{ label: "普通屋櫃", x: 250, y: 240, zone: "normal", searched: false }, { label: "工具架", x: 350, y: 280, zone: "normal", searched: false }, { label: "破木箱", x: 1030, y: 560, zone: "ruin", searched: false }, { label: "野外補給箱", x: 640, y: 250, zone: "wild", searched: false }, { label: "枯木堆", x: 760, y: 610, zone: "wild", searched: false }]; }
+    function spawnCreatures(stageId) {
+      const st = STAGES.find(s => s.id === stageId); if (!st?.spawns.length) return [];
+      return Array.from({ length: 6 }, (_, i) => { const key = st.spawns[i % st.spawns.length], c = CREATURES[key]; return { id: i, key, x: 470 + Math.random() * (WORLD_W - 560), y: 120 + Math.random() * (WORLD_H - 220), vx: (Math.random() - 0.5) * 1.4, vy: (Math.random() - 0.5) * 1.4, hp: c.hp, detectR: c.detectR, atkR: c.atkR, aggro: false, fleeTimer: 0, atkCooldown: 0, alive: true }; });
+    }
+
+    function resetGame() {
+      paused = false; document.getElementById("pauseOverlay").style.display = "none";
+      state = {
+        day: 1, minutes: 8 * 60, stage: "cabin", player: { x: 280, y: 255 },
+        weaponSlot: { type: "knife", name: "小刀", durability: 100, maxDur: 100 },
+        axeSlot: null, trapSlot: null, activeSlot: "weapon",
+        trapLoot: { rawMeat: 0, leather: 0, names: [] },
+        hp: 100, stamina: 100, fatigue: 0, water: 85, food: 80, coins: 15,
+        questCycleStartDay: 1, quests: rollFiveQuests(),
+        stats: { searches: 0, kills: 0, fires: 0, cooks: 0, crafts: 0, trades: 0, bugs: 0 },
+        trader: { active: true, timerMins: 180, cooldownMins: 0, x: 660, y: 420, soldQuota: {} },
+        outdoorFires: [], blizzard: false, dead: false,
+        wood: 3, scrap: 2, matches: 5, bandages: 0, cleanWater: 1, snowWater: 2, ammo: 0,
+        bugBeetle: 0, bugMoth: 0, bugLonghorn: 0, leather: 0,
+        // 每份食物存保鮮度 (0-100)
+        foodStacks: {
+          rawMeat: [],
+          cookedMeat: [],
+          rawFish: [],
+          cookedFish: [],
+          canned: [100, 100],
+          hotCanned: []
+        },
+        buildings: createBuildings(), nodes: createNodes(), creatures: spawnCreatures("cabin"),
+        discovered: {}, flakes: Array.from({ length: 100 }, () => ({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, s: 1 + Math.random() * 2.2 }))
+      };
+      document.getElementById("log").innerHTML = "";
+      renderStageButtons(); renderHotbar(); renderInventory();
+      logMsg("v10.0 啟動：新增食物保鮮度、疲勞值與睡眠品質、製作台素材顯示。");
+    }
+
+    function minFreshness(arr) { return arr.length ? Math.min(...arr) : 0; }
+    function freshnessLabel(arr) {
+      if (!arr.length) return "";
+      const m = Math.round(minFreshness(arr));
+      if (m <= 0) return { text: "已過期", cls: "rot" };
+      if (m < 30) return { text: `保鮮 ${m}%`, cls: "warn" };
+      return { text: `保鮮 ${m}%`, cls: "" };
+    }
+
+    function autoClaimQuests() {
+      let claimedAny = false;
+      state.quests.forEach(q => {
+        if (!q.claimed && q.check(state)) {
+          q.claimed = true; state.coins += q.coins;
+          if (q.bonus) Object.entries(q.bonus).forEach(([k, v]) => {
+            if (k === "canned") state.foodStacks.canned.push(...Array.from({ length: v }, () => 100));
+            else state[k] = (state[k] || 0) + v;
+          });
+          const msg = `📋 自動領取任務「${q.name}」：🪙 +${q.coins}`;
+          logMsg(msg); showToast(msg); claimedAny = true;
+        }
+      });
+      if (claimedAny) renderInventory();
+    }
+
+    function getCurrentBuilding() { const { x, y } = state.player; return state.buildings.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) || null; }
+    function hasActiveFire() { const b = getCurrentBuilding(); if (b && b.fireLeft > 0) return true; return state.outdoorFires.some(f => f.left > 0 && Math.hypot(f.x - state.player.x, f.y - state.player.y) <= f.radius); }
+
+    function renderHotbar() {
+      const defs = [
+        { act: "search", ico: "🔍", label: "搜刮", fn: searchNearestNode }, { act: "hunt", ico: "🎯", label: "狩獵", fn: huntNearest },
+        { act: "fireBuilding", ico: "🏠", label: "屋內火", fn: makeBuildingFire }, { act: "fireOutdoor", ico: "⛺", label: "野外火", fn: makeOutdoorFire },
+        { act: "boil", ico: "💧", label: "煮水", fn: boilWater }, { act: "craft", ico: "🛠️", label: "製作", fn: openCraftModal },
+        { act: "trader", ico: "🧳", label: "商人", fn: openTraderModal }, { act: "map", ico: "🗺️", label: "地圖", fn: openMapModal },
+        { act: "pause", ico: "⏸", label: "暫停", fn: () => setPaused(true) }
+      ];
+      document.getElementById("hotbar").innerHTML = defs.map((d, i) => `<button onclick="hotbarCall(${i})">${d.ico} ${d.label} (${(keybinds[d.act] || "").toUpperCase()})</button>`).join("");
+      window.__hotbarFns = defs.map(d => d.fn);
+    }
+    function hotbarCall(i) { if (!paused && !state.dead) window.__hotbarFns[i](); }
+    function renderStageButtons() { document.getElementById("stageBar").innerHTML = STAGES.map(s => `<button class="stage-btn ${state.stage === s.id ? 'active' : ''}" onclick="travelTo('${s.id}')"><b>${s.name}</b><br><span style="color:#94a3b8">${s.desc}</span><br><span style="color:#fbbf24">體力-${s.costStam}｜${s.costMin}分</span></button>`).join(""); }
+
+    function travelTo(stageId) {
+      if (paused || state.dead || state.stage === stageId) return;
+      const t = STAGES.find(s => s.id === stageId); if (state.stamina < t.costStam) { logMsg("體力不足。"); return; }
+      state.stamina -= t.costStam; state.stage = stageId; state.player = { x: 280, y: 255 };
+      state.buildings = createBuildings(); state.nodes = createNodes(); state.outdoorFires = []; state.creatures = spawnCreatures(stageId);
+      renderStageButtons(); logMsg(`前往【${t.name}】。`); advanceMinutes(t.costMin);
+    }
+
+    function getFeelsLikeTemp() {
+      const phase = getPhase(state.minutes); let base = state.blizzard ? -32 : -12; if (phase === "黑夜") base -= 8;
+      const b = getCurrentBuilding(); if (b) return b.fireLeft > 0 ? (b.kind === "normal" ? 20 : 10) : (b.kind === "normal" ? -2 : -8);
+      return hasActiveFire() ? 8 : base;
+    }
+
+    function decayFood(mins) {
+      const h = mins / 60;
+      const decay = (arr, rate) => {
+        for (let i = 0; i < arr.length; i++) arr[i] = Math.max(0, arr[i] - rate * h);
+      };
+      decay(state.foodStacks.rawMeat, 7.5);
+      decay(state.foodStacks.rawFish, 8.5);
+      decay(state.foodStacks.cookedMeat, 4.0);
+      decay(state.foodStacks.cookedFish, 4.5);
+      decay(state.foodStacks.hotCanned, 3.0);
+      decay(state.foodStacks.canned, 0.8);
+    }
+
+    function advanceMinutes(mins) {
+      if (state.dead || mins <= 0) return;
+      state.minutes += mins;
+      while (state.minutes >= 1440) { state.minutes -= 1440; state.day += 1; state.nodes.forEach(n => n.searched = false); state.creatures = spawnCreatures(state.stage); if (state.day - state.questCycleStartDay >= 5) { state.questCycleStartDay = state.day; state.quests = rollFiveQuests(); showToast("📋 每 5 天任務已刷新！"); } }
+      if (state.trader.active) { state.trader.timerMins -= mins; if (state.trader.timerMins <= 0) { state.trader.active = false; state.trader.cooldownMins = 240; } }
+      else { state.trader.cooldownMins -= mins; if (state.trader.cooldownMins <= 0) { state.trader.active = true; state.trader.timerMins = 180; state.trader.soldQuota = {}; showToast("🧳 流浪商人抵達！"); } }
+      state.buildings.forEach(b => b.fireLeft = Math.max(0, b.fireLeft - mins));
+      state.outdoorFires = state.outdoorFires.map(f => ({ ...f, left: Math.max(0, f.left - mins) })).filter(f => f.left > 0);
+      decayFood(mins);
+
+      const factor = mins / 60;
+      state.water = Math.max(0, state.water - 5.0 * factor);
+      state.food = Math.max(0, state.food - 3.4 * factor);
+      state.fatigue = Math.min(100, state.fatigue + 3.2 * factor);
+      const feels = getFeelsLikeTemp();
+      if (feels < -15) state.hp = Math.max(0, state.hp - 5.5 * factor); else if (hasActiveFire() && state.water > 20 && state.food > 20) state.hp = Math.min(100, state.hp + 3.5 * factor);
+      if (state.water === 0 || state.food === 0) state.hp = Math.max(0, state.hp - 7.5 * factor);
+      if (state.hp <= 0) state.dead = true;
+      autoClaimQuests();
+    }
+
+    function consumeFood(stackKey, baseFood, basePoison) {
+      const arr = state.foodStacks[stackKey];
+      if (!arr.length) return;
+      const fresh = arr.shift();
+      state.food = Math.min(100, state.food + baseFood);
+      let poisonChance = basePoison;
+      if (fresh <= 0) poisonChance += 0.65;
+      else if (fresh < 30) poisonChance += 0.35;
+      if (Math.random() < poisonChance) {
+        state.hp = Math.max(0, state.hp - 16);
+        state.fatigue = Math.min(100, state.fatigue + 12);
+        logMsg(`🤢 食用保鮮度 ${Math.round(fresh)}% 的食物導致食物中毒（生命 -16）！`);
+      } else {
+        logMsg(`🍽️ 食用完成（保鮮度 ${Math.round(fresh)}%、飽食 +${baseFood}）。`);
+      }
+      renderInventory();
+    }
+
+    function requestSwap(slotType, name, onAccept) {
+      const cur = slotType === "weapon" ? state.weaponSlot : slotType === "axe" ? state.axeSlot : state.trapSlot;
+      if (!cur) { onAccept(); renderInventory(); return; }
+      document.getElementById("swapDesc").textContent = `目前持有「${cur.name}」，撿到「${name}」。交換會丟棄舊件。`;
+      document.getElementById("swapConfirmBtn").onclick = () => { onAccept(); document.getElementById("swapOverlay").style.display = "none"; renderInventory(); };
+      document.getElementById("swapOverlay").style.display = "flex";
+    }
+
+    function searchNode(node) {
+      if (paused || state.dead || node.searched) return;
+      if (Math.hypot(node.x - state.player.x, node.y - state.player.y) > LOOT_RADIUS) { logMsg("超出搜刮範圍。"); return; }
+      node.searched = true; state.stats.searches++; state.stamina = Math.max(0, state.stamina - 6); state.fatigue = Math.min(100, state.fatigue + 3);
+      const mult = node.zone === "normal" ? 1.7 : (node.zone === "ruin" ? 0.6 : 1.0), r = Math.random();
+      if (r < 0.16) { const bp = Math.random(); if (bp < 0.45) state.bugBeetle++; else if (bp < 0.8) state.bugMoth++; else state.bugLonghorn++; state.stats.bugs++; logMsg("🪲 搜刮獲得交易昆蟲！"); }
+      else if (r < 0.34) { state.scrap += node.zone === "normal" ? 3 : 2; logMsg("搜刮獲得廢料。"); }
+      else if (r < 0.54 * mult) { state.foodStacks.canned.push(100); logMsg("搜刮獲得罐頭（保鮮100%）。"); }
+      else if (r < 0.72) { state.wood += node.zone === "ruin" ? 1 : 2; logMsg("搜刮獲得木材。"); }
+      else if (r < 0.82 && node.zone !== "ruin") requestSwap("weapon", "獵槍", () => { state.weaponSlot = { type: "rifle", name: "獵槍", durability: 100, maxDur: 100 }; state.activeSlot = "weapon"; state.ammo += 3; });
+      else if (r < 0.91 && node.zone !== "ruin") requestSwap("axe", "斧頭", () => { state.axeSlot = { name: "斧頭", durability: 100, maxDur: 100 }; });
+      else if (node.zone !== "ruin") requestSwap("trap", "捕獸夾", () => { state.trapSlot = { name: "捕獸夾", durability: 100, maxDur: 100, armed: false }; });
+      else { state.scrap += 1; state.snowWater += 1; }
+      advanceMinutes(18); renderInventory();
+    }
+    function searchNearestNode() { const n = state.nodes.find(x => !x.searched && Math.hypot(x.x - state.player.x, x.y - state.player.y) <= LOOT_RADIUS); if (!n) { logMsg("搜刮範圍內無物資點。"); return; } searchNode(n); }
+
+    function placeTrap() { if (!state.trapSlot || state.trapSlot.armed) { logMsg("沒有可放置的捕獸夾。"); return; } state.trapSlot.armed = true; state.trapSlot.x = state.player.x; state.trapSlot.y = state.player.y; logMsg("🪤 已放置捕獸夾。"); renderInventory(); }
+    function retrieveTrap() {
+      if (!state.trapSlot || !state.trapSlot.armed) { logMsg("無已放捕獸夾可回收。"); return; }
+      if (Math.hypot(state.trapSlot.x - state.player.x, state.trapSlot.y - state.player.y) > LOOT_RADIUS) { logMsg("請靠近捕獸夾再回收。"); return; }
+      state.trapSlot.armed = false; state.trapSlot.durability = Math.max(0, state.trapSlot.durability - 12);
+      logMsg(`🪤 回收捕獸夾（耐久 -12，剩餘 ${state.trapSlot.durability}）。`);
+      if (state.trapSlot.durability === 0) state.trapSlot = null;
+      advanceMinutes(10); renderInventory();
+    }
+    function claimTrapLoot() {
+      const l = state.trapLoot; if (!l.rawMeat && !l.leather) { logMsg("無待領取陷阱獲物。"); return; }
+      for (let i = 0; i < l.rawMeat; i++) state.foodStacks.rawMeat.push(95);
+      state.leather += l.leather;
+      logMsg(`領取陷阱獲物：生獸肉 x${l.rawMeat}、皮革 x${l.leather}。`);
+      state.trapLoot = { rawMeat: 0, leather: 0, names: [] }; renderInventory();
+    }
+
+    function openTraderModal() { if (!state.trader.active) { logMsg("流浪商人尚未現身。"); return; } document.getElementById("traderSub").textContent = `剩餘 ${Math.ceil(state.trader.timerMins)} 分｜🪙 ${state.coins}`; renderTraderList(); document.getElementById("traderOverlay").style.display = "flex"; }
+    function switchTraderTab(t) { traderTab = t; document.getElementById("tabBuy").className = t === "buy" ? "active" : ""; document.getElementById("tabSell").className = t === "sell" ? "active" : ""; renderTraderList(); }
+    function renderTraderList() {
+      const box = document.getElementById("traderList");
+      box.innerHTML = traderTab === "buy"
+        ? TRADER_BUY.map((item, i) => `<div class="entry"><div><strong>${item.name}</strong>（🪙 ${item.cost}）<br><span style="color:var(--muted)">${item.desc}</span></div><button ${state.coins >= item.cost ? "" : "disabled"} onclick="buyTrader(${i})">購買</button></div>`).join("")
+        : TRADER_SELL.map((item, i) => { const sold = state.trader.soldQuota[item.key] || 0, rem = Math.max(0, item.limit - sold), have = state[item.key] || 0; return `<div class="entry"><div><strong>${item.name}</strong>（售價 🪙 ${item.price}｜持有 ${have}｜額度 ${rem}/${item.limit}）</div><button ${have > 0 && rem > 0 ? "" : "disabled"} onclick="sellTrader(${i})">賣出 1</button></div>`; }).join("");
+    }
+    function buyTrader(i) { const item = TRADER_BUY[i]; if (state.coins < item.cost) return; state.coins -= item.cost; item.fn(state); state.stats.trades++; autoClaimQuests(); renderInventory(); openTraderModal(); }
+    function sellTrader(i) { const item = TRADER_SELL[i], sold = state.trader.soldQuota[item.key] || 0; if ((state[item.key] || 0) <= 0 || sold >= item.limit) return; state[item.key]--; state.trader.soldQuota[item.key] = sold + 1; state.coins += item.price; state.stats.trades++; autoClaimQuests(); renderInventory(); renderTraderList(); }
+
+    function openQuestsModal() {
+      const rem = Math.max(0, state.questCycleStartDay + 5 - state.day), tierText = { low: "低階", mid: "中階", high: "高階" };
+      document.getElementById("questSub").textContent = `50 種題庫｜下次刷新剩 ${rem} 天｜達成自動領取`;
+      document.getElementById("questList").innerHTML = state.quests.map(q => `<div class="entry tier-${q.tier}"><div><strong>[${tierText[q.tier]}] ${q.name}</strong> — 🪙 ${q.coins}<br><span style="color:var(--muted)">${q.desc}</span></div><span style="color:${q.claimed ? '#86efac' : '#94a3b8'};font-size:12px;">${q.claimed ? "已自動領取" : "進行中"}</span></div>`).join("");
+      document.getElementById("questOverlay").style.display = "flex";
+    }
+    function openItemDexModal() { document.getElementById("itemDexList").innerHTML = ITEM_DEX.map(it => `<div class="entry"><div><strong>${it.ico} ${it.name}</strong><br><span style="color:var(--muted)">${it.src}</span></div></div>`).join(""); document.getElementById("itemDexOverlay").style.display = "flex"; }
+    function openGuideModal() { document.getElementById("guideOverlay").style.display = "flex"; }
+
+    function openCraftModal() {
+      const b = getCurrentBuilding();
+      if (!b) { logMsg("需在建築物內開啟製作台。"); return; }
+      document.getElementById("craftMatBar").innerHTML =
+        `<span>目前素材：</span>` +
+        `<span>⚙️ 廢料 <b>${state.scrap}</b></span>` +
+        `<span>🪵 木材 <b>${state.wood}</b></span>` +
+        `<span>🟫 皮革 <b>${state.leather}</b></span>` +
+        `<span>🕯️ 火柴 <b>${state.matches}</b></span>`;
+      const recipes = [
+        { name: "🔧 修補套件", desc: "修復目前裝備 +40 耐久", reqs: [["scrap", 2, "廢料"], ["wood", 1, "木材"]], fn: () => { state.scrap -= 2; state.wood -= 1; if (state.activeSlot === "axe" && state.axeSlot) state.axeSlot.durability = Math.min(100, state.axeSlot.durability + 40); else if (state.weaponSlot) state.weaponSlot.durability = Math.min(100, state.weaponSlot.durability + 40); } },
+        { name: "🪤 捕獸夾", desc: "放入陷阱槽", reqs: [["scrap", 3, "廢料"], ["leather", 1, "皮革"]], fn: () => { state.scrap -= 3; state.leather -= 1; requestSwap("trap", "捕獸夾", () => { state.trapSlot = { name: "捕獸夾", durability: 100, maxDur: 100, armed: false }; }); } },
+        { name: "🩹 緊急繃帶", desc: "繃帶 +1", reqs: [["scrap", 1, "廢料"], ["leather", 1, "皮革"]], fn: () => { state.scrap -= 1; state.leather -= 1; state.bandages += 1; } },
+        { name: "🕯️ 火柴包", desc: "火柴 +4", reqs: [["scrap", 1, "廢料"], ["wood", 1, "木材"]], fn: () => { state.scrap -= 1; state.wood -= 1; state.matches += 4; } }
+      ];
+      document.getElementById("craftList").innerHTML = recipes.map((r, i) => {
+        const ok = r.reqs.every(([k, need]) => (state[k] || 0) >= need);
+        const reqHtml = r.reqs.map(([k, need, label]) => {
+          const have = state[k] || 0;
+          return `<span class="${have >= need ? "req-ok" : "req-no"}">${label} ${have}/${need}</span>`;
+        }).join("、");
+        return `<div class="entry"><div><strong>${r.name}</strong>（${reqHtml}）<br><span style="color:var(--muted)">${r.desc}</span></div><button ${ok ? "" : "disabled"} onclick="runCraft(${i})">製作</button></div>`;
+      }).join("");
+      window.__craftFns = recipes.map(r => r.fn); document.getElementById("craftOverlay").style.display = "flex";
+    }
+    function runCraft(i) { window.__craftFns[i](); state.stats.crafts++; advanceMinutes(15); renderInventory(); openCraftModal(); }
+
+    function makeBuildingFire() { const b = getCurrentBuilding(); if (!b) { logMsg("不在建築內。"); return; } if (state.wood < 1 || state.matches < 1) return; state.wood--; state.matches--; b.fireLeft += b.burnAdd; state.stats.fires++; advanceMinutes(10); renderInventory(); }
+    function makeOutdoorFire() { if (getCurrentBuilding() || state.wood < 1 || state.matches < 1) return; state.wood--; state.matches--; state.stats.fires++; state.outdoorFires.push({ x: state.player.x, y: state.player.y, left: 60, radius: 130 }); advanceMinutes(10); renderInventory(); }
+    function getAttackRange() { return (state.activeSlot === "weapon" && state.weaponSlot?.type === "rifle") ? 320 : 85; }
+    function huntNearest() { const r = getAttackRange(), t = state.creatures.filter(c => c.alive && Math.hypot(c.x - state.player.x, c.y - state.player.y) <= r).sort((a, b) => Math.hypot(a.x - state.player.x, a.y - state.player.y) - Math.hypot(b.x - state.player.x, b.y - state.player.y))[0]; if (t) attackCreature(t); else logMsg("射程內無生物。"); }
+    function attackCreature(ent) {
+      if (Math.hypot(ent.x - state.player.x, ent.y - state.player.y) > getAttackRange()) return;
+      const c = CREATURES[ent.key]; state.discovered[ent.key] = true;
+      if (ent.key === "elk" || ent.key === "rabbit") { ent.fleeTimer = 260; return; }
+      if (state.activeSlot === "weapon" && state.weaponSlot?.type === "rifle" && state.ammo > 0) {
+        state.ammo--;
+        const acc = Math.max(0.25, 1 - state.fatigue / 130);
+        const dmg = Math.random() < acc ? 45 : 18;
+        ent.hp -= dmg;
+        if (dmg < 45) logMsg(`🎯 疲勞影響準度！獵槍擦傷${c.name}（-${dmg}）。`);
+        state.weaponSlot.durability = Math.max(0, state.weaponSlot.durability - 8); if (!state.weaponSlot.durability) state.weaponSlot = null;
+      } else if (state.activeSlot === "weapon" && state.weaponSlot?.type === "knife" && state.weaponSlot.durability > 0) {
+        ent.hp -= 24; state.weaponSlot.durability = Math.max(0, state.weaponSlot.durability - 12); if (!state.weaponSlot.durability) state.weaponSlot = null;
+      } else if (state.activeSlot === "axe" && state.axeSlot) {
+        ent.hp -= 18; state.axeSlot.durability = Math.max(0, state.axeSlot.durability - 10); if (!state.axeSlot.durability) state.axeSlot = null;
+      } else return;
+      state.fatigue = Math.min(100, state.fatigue + 5);
+      if (ent.key === "boar" || ent.key === "bear") ent.aggro = true;
+      if (ent.hp <= 0) {
+        ent.alive = false; state.stats.kills++;
+        const m = Math.max(1, c.baseMeat - (Math.random() < 0.4 ? 1 : 0));
+        if (state.stage === "lake" && ent.key.startsWith("fish")) { for (let i = 0; i < m; i++) state.foodStacks.rawFish.push(95); }
+        else { for (let i = 0; i < m; i++) state.foodStacks.rawMeat.push(95); state.leather += c.baseLeather; }
+        logMsg(`🏆 擊殺${c.name}！`);
+      }
+      advanceMinutes(15); renderInventory();
+    }
+    function chopWood() { if (!state.axeSlot || state.stamina < 12) return; state.stamina -= 12; state.fatigue = Math.min(100, state.fatigue + 6); state.wood += 3; state.axeSlot.durability = Math.max(0, state.axeSlot.durability - 10); if (!state.axeSlot.durability) state.axeSlot = null; advanceMinutes(25); renderInventory(); }
+    function boilWater() { if (!hasActiveFire() || state.snowWater < 1) return; state.snowWater--; state.cleanWater++; state.stats.cooks++; advanceMinutes(20); renderInventory(); }
+    function cookMeat() { if (!hasActiveFire() || !state.foodStacks.rawMeat.length) { logMsg("需在火源旁且有生獸肉。"); return; } const f = state.foodStacks.rawMeat.shift(); state.foodStacks.cookedMeat.push(Math.min(100, Math.max(25, f + 15))); state.stats.cooks++; logMsg("🍳 烤熟 1 份獸肉。"); advanceMinutes(15); renderInventory(); }
+    function cookFish() { if (!hasActiveFire() || !state.foodStacks.rawFish.length) { logMsg("需在火源旁且有生魚肉。"); return; } const f = state.foodStacks.rawFish.shift(); state.foodStacks.cookedFish.push(Math.min(100, Math.max(25, f + 15))); state.stats.cooks++; logMsg("🔥 烤熟 1 份魚肉。"); advanceMinutes(15); renderInventory(); }
+
+    function sleepHours() {
+      const b = getCurrentBuilding();
+      if (!b) { logMsg("需在建築物內睡覺。"); return; }
+      if (b.kind === "ruin" && Math.random() < 0.55) {
+        state.fatigue = Math.max(0, state.fatigue - 22);
+        state.stamina = Math.min(100, state.stamina + 25);
+        state.hp = Math.max(0, state.hp - 6);
+        logMsg("💨 在破碎建築睡覺時被寒風驚醒！睡眠品質差（生命 -6）。");
+        advanceMinutes(100);
+        return;
+      }
+      state.fatigue = Math.max(0, state.fatigue - 55);
+      state.stamina = Math.min(100, state.stamina + 70);
+      logMsg("😴 在普通建築安穩睡了 4 小時，疲勞大幅下降。");
+      advanceMinutes(240);
+    }
+
+    function renderInventory() {
+      const w = state.weaponSlot, a = state.axeSlot, t = state.trapSlot;
+      const slots = [
+        { ico: w?.type === "rifle" ? "🔫" : "🗡️", name: w ? w.name : "空武器槽", cnt: w ? `${w.durability}` : "無", sub: "", eq: state.activeSlot === "weapon", fn: () => { state.activeSlot = "weapon"; renderInventory(); } },
+        { ico: "🪓", name: a ? a.name : "空斧頭槽", cnt: a ? `${a.durability}` : "無", sub: "", eq: state.activeSlot === "axe", fn: () => { if (state.axeSlot) { state.activeSlot = "axe"; renderInventory(); } } },
+        { ico: "🪤", name: t ? (t.armed ? "陷阱(已放)" : t.name) : "空陷阱槽", cnt: t ? `${t.durability}` : "無", sub: "", fn: placeTrap }
+      ];
+      const foodDefs = [
+        ["🍖", "熟獸肉", "cookedMeat", 38, 0.04],
+        ["🥩", "生獸肉", "rawMeat", 18, 0.35],
+        ["🐟", "熟魚肉", "cookedFish", 32, 0.04],
+        ["🐟", "生魚肉", "rawFish", 15, 0.4],
+        ["♨️", "熱罐頭", "hotCanned", 45, 0.02],
+        ["🥫", "冷罐頭", "canned", 32, 0.05]
+      ];
+      foodDefs.forEach(([ico, label, key, foodAdd, poison]) => {
+        const arr = state.foodStacks[key];
+        if (arr.length > 0) {
+          const fl = freshnessLabel(arr);
+          slots.push({ ico, name: label, cnt: arr.length, sub: fl.text, subCls: fl.cls, fn: () => consumeFood(key, foodAdd, poison) });
+        }
+      });
+      const misc = [
+        ["🩹", "緊急繃帶", state.bandages, () => { state.bandages--; state.hp = Math.min(100, state.hp + 25); }],
+        ["🫗", "飲用水", state.cleanWater, () => { state.cleanWater--; state.water = Math.min(100, state.water + 40); }],
+        ["🔫", "子彈", state.ammo, null],
+        ["🪲", "寒霜甲蟲", state.bugBeetle, null],
+        ["🦋", "冰苔螢蛾", state.bugMoth, null],
+        ["🐞", "雪松天牛", state.bugLonghorn, null]
+      ];
+      misc.forEach(([ico, name, cnt, fn]) => {
+        if (cnt > 0) slots.push({ ico, name, cnt, sub: "", subCls: "", fn: () => { if (fn) { fn(); renderInventory(); } else logMsg(`${name}僅供交易或裝備使用。`); } });
+      });
+      document.getElementById("invGrid").innerHTML = slots.map((s, i) => `<button class="item-btn ${s.eq ? 'equipped' : ''}" onclick="invCall(${i})"><span class="ico">${s.ico}</span><span>${s.name}</span><span class="cnt">${s.cnt}</span>${s.sub ? `<span class="sub ${s.subCls}">${s.sub}</span>` : ""}</button>`).join("");
+      window.__invFns = slots.map(s => s.fn);
+    }
+    function invCall(i) { if (!paused && !state.dead) window.__invFns[i](); }
+
+    function openKeybindModal() { listeningKeyAction = null; document.getElementById("keybindList").innerHTML = Object.entries(KEY_LABELS).map(([act, label]) => `<div class="key-row"><span>${label}</span><span><b id="kb_${act}">${(keybinds[act] || "").toUpperCase()}</b> <button onclick="startRebind('${act}')">變更</button></span></div>`).join(""); document.getElementById("keybindOverlay").style.display = "flex"; }
+    function startRebind(act) { listeningKeyAction = act; document.getElementById(`kb_${act}`).textContent = "請按按鍵..."; }
+    function openMapModal() { document.getElementById("mapOverlay").style.display = "flex"; const wc = document.getElementById("worldMapCanvas"), wctx = wc.getContext("2d"); wctx.fillStyle = "#0b1220"; wctx.fillRect(0, 0, wc.width, wc.height); [{ id: "cabin", name: "避難小屋", x: 160, y: 100 }, { id: "forest", name: "冰封林道", x: 490, y: 100 }, { id: "lake", name: "冰湖釣場", x: 160, y: 245 }, { id: "highland", name: "高地獵場", x: 490, y: 245 }].forEach(z => { wctx.fillStyle = state.stage === z.id ? "#0c4a6e" : "#1e293b"; wctx.strokeStyle = "#38bdf8"; wctx.lineWidth = 2; wctx.fillRect(z.x - 120, z.y - 50, 240, 100); wctx.strokeRect(z.x - 120, z.y - 50, 240, 100); wctx.fillStyle = "#fff"; wctx.font = "bold 16px sans-serif"; wctx.fillText(z.name, z.x - 36, z.y); }); }
+    function openCodex() { document.getElementById("infoModalTitle").textContent = "📖 生物圖鑑"; document.getElementById("infoModalBody").innerHTML = Object.values(CREATURES).map(c => `<div class="entry"><div><strong>${c.icon} ${c.name}</strong>｜血量 ${c.hp} 攻擊 ${c.dmg}<br><span style="color:var(--muted)">${c.desc}</span></div></div>`).join(""); document.getElementById("infoOverlay").style.display = "flex"; }
+    function openChangelog() { document.getElementById("infoModalTitle").textContent = "🆕 v10.0 更新紀錄"; document.getElementById("infoModalBody").innerHTML = `<div class="entry"><div>食物保鮮度與過期中毒、疲勞值影響準度與耗體、破碎建築睡眠易驚醒、製作台顯示素材數量。</div></div>`; document.getElementById("infoOverlay").style.display = "flex"; }
+
+    const keys = {};
+    window.addEventListener("keydown", e => {
+      isSprinting = e.shiftKey; const k = e.key.toLowerCase();
+      if (listeningKeyAction) { keybinds[listeningKeyAction] = k; document.getElementById(`kb_${listeningKeyAction}`).textContent = k.toUpperCase(); listeningKeyAction = null; renderHotbar(); return; }
+      keys[k] = true;
+      if (k === keybinds.pause) { setPaused(!paused); return; }
+      if (paused || state.dead) return;
+      if (k === keybinds.search) searchNearestNode(); if (k === keybinds.hunt) huntNearest(); if (k === keybinds.fireBuilding) makeBuildingFire();
+      if (k === keybinds.fireOutdoor) makeOutdoorFire(); if (k === keybinds.boil) boilWater(); if (k === keybinds.craft) openCraftModal();
+      if (k === keybinds.trader) openTraderModal(); if (k === keybinds.map) openMapModal();
+    });
+    window.addEventListener("keyup", e => { isSprinting = e.shiftKey; keys[e.key.toLowerCase()] = false; });
+
+    canvas.addEventListener("click", e => {
+      if (paused || state.dead) return;
+      const camX = Math.max(0, Math.min(WORLD_W - canvas.width, state.player.x - canvas.width / 2)), camY = Math.max(0, Math.min(WORLD_H - canvas.height, state.player.y - canvas.height / 2));
+      const rect = canvas.getBoundingClientRect(), wx = (e.clientX - rect.left) * (canvas.width / rect.width) + camX, wy = (e.clientY - rect.top) * (canvas.height / rect.height) + camY;
+      if (state.trapSlot?.armed && Math.hypot(state.trapSlot.x - wx, state.trapSlot.y - wy) < 34) { retrieveTrap(); return; }
+      if (state.trader.active && Math.hypot(state.trader.x - wx, state.trader.y - wy) < 42) { openTraderModal(); return; }
+      const ent = state.creatures.find(c => c.alive && Math.hypot(c.x - wx, c.y - wy) < 38); if (ent) { attackCreature(ent); return; }
+      const node = state.nodes.find(n => !n.searched && Math.hypot(n.x - wx, n.y - wy) < 36); if (node) searchNode(node);
+    });
+
+    function pointInAnyBuilding(x, y) { return state.buildings.some(b => x >= b.x - 10 && x <= b.x + b.w + 10 && y >= b.y - 10 && y <= b.y + b.h + 10); }
+    function updateAI() {
+      if (paused || state.dead) return;
+      let dx = 0, dy = 0;
+      if (keys["w"] || keys["arrowup"]) dy -= 1; if (keys["s"] || keys["arrowdown"]) dy += 1;
+      if (keys["a"] || keys["arrowleft"]) dx -= 1; if (keys["d"] || keys["arrowright"]) dx += 1;
+      const moving = dx || dy, canSprint = isSprinting && moving && state.stamina > 1, speed = canSprint ? 7.2 : 4.0;
+      if (canSprint) {
+        const sprintDrain = 0.14 * (1 + state.fatigue / 100);
+        state.stamina = Math.max(0, state.stamina - sprintDrain);
+        state.fatigue = Math.min(100, state.fatigue + 0.04);
+      }
+      if (moving) { const l = Math.hypot(dx, dy); state.player.x = Math.max(35, Math.min(WORLD_W - 35, state.player.x + (dx / l) * speed)); state.player.y = Math.max(35, Math.min(WORLD_H - 35, state.player.y + (dy / l) * speed)); }
+      const inB = !!getCurrentBuilding();
+      state.creatures.forEach(ent => {
+        if (!ent.alive) return;
+        const dist = Math.hypot(state.player.x - ent.x, state.player.y - ent.y);
+        if (ent.atkCooldown > 0) ent.atkCooldown--;
+        if (state.trapSlot?.armed && Math.hypot(state.trapSlot.x - ent.x, state.trapSlot.y - ent.y) < 34) {
+          state.trapSlot.armed = false; ent.alive = false; state.stats.kills++;
+          const c = CREATURES[ent.key];
+          state.trapLoot.rawMeat += Math.max(1, c.baseMeat - 1); state.trapLoot.leather += c.baseLeather; state.trapLoot.names.push(c.name);
+          logMsg(`🪤 捕獸夾捕獲「${c.name}」！`); autoClaimQuests(); renderInventory(); return;
+        }
+        let nx = ent.x, ny = ent.y;
+        if ((ent.key === "elk" || ent.key === "rabbit" || ent.key === "fox") && dist < ent.detectR) { const ang = Math.atan2(ent.y - state.player.y, ent.x - state.player.x); nx += Math.cos(ang) * 2.9; ny += Math.sin(ang) * 2.9; }
+        else if (!inB && ((["wolf", "bear"].includes(ent.key) && dist < ent.detectR) || (ent.key === "boar" && ent.aggro))) {
+          const ang = Math.atan2(state.player.y - ent.y, state.player.x - ent.x); nx += Math.cos(ang) * (ent.key === "bear" ? 1.7 : 2.1); ny += Math.sin(ang) * (ent.key === "bear" ? 1.7 : 2.1);
+          if (dist < ent.atkR && ent.atkCooldown === 0) { ent.atkCooldown = 95; state.hp = Math.max(0, state.hp - CREATURES[ent.key].dmg); }
+        } else { nx += ent.vx; ny += ent.vy; }
+        if (!pointInAnyBuilding(nx, ny)) { ent.x = nx; ent.y = ny; } else { ent.vx *= -1; ent.vy *= -1; }
+        if (ent.x < 50 || ent.x > WORLD_W - 50) ent.vx *= -1; if (ent.y < 50 || ent.y > WORLD_H - 50) ent.vy *= -1;
+      });
+    }
+
+    function render() {
+      const st = STAGES.find(s => s.id === state.stage);
+      const camX = Math.max(0, Math.min(WORLD_W - canvas.width, state.player.x - canvas.width / 2)), camY = Math.max(0, Math.min(WORLD_H - canvas.height, state.player.y - canvas.height / 2));
+      ctx.fillStyle = st.bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.save(); ctx.translate(-camX, -camY);
+
+      state.buildings.forEach(b => { ctx.fillStyle = b.kind === "normal" ? "rgba(56,189,248,0.16)" : "rgba(148,163,184,0.11)"; ctx.strokeStyle = b.kind === "normal" ? "#38bdf8" : "#94a3b8"; ctx.setLineDash(b.kind === "ruin" ? [8, 6] : []); ctx.lineWidth = 2; ctx.fillRect(b.x, b.y, b.w, b.h); ctx.strokeRect(b.x, b.y, b.w, b.h); ctx.setLineDash([]); ctx.fillStyle = "#fff"; ctx.font = "13px sans-serif"; ctx.fillText(`${b.name}（火:${Math.ceil(b.fireLeft)}分）`, b.x + 10, b.y + 22); });
+      state.outdoorFires.forEach(f => { ctx.beginPath(); ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2); ctx.fillStyle = "rgba(245,158,11,0.14)"; ctx.fill(); ctx.strokeStyle = "#f59e0b"; ctx.stroke(); ctx.font = "20px sans-serif"; ctx.fillText("🔥", f.x - 10, f.y + 8); });
+      if (state.trader.active) { ctx.font = "24px sans-serif"; ctx.fillText("🧳", state.trader.x - 12, state.trader.y + 8); }
+
+      state.nodes.forEach(n => {
+        const inRange = !n.searched && Math.hypot(n.x - state.player.x, n.y - state.player.y) <= LOOT_RADIUS;
+        ctx.beginPath(); ctx.arc(n.x, n.y, inRange ? 14 : 10, 0, Math.PI * 2);
+        ctx.fillStyle = n.searched ? "#475569" : (inRange ? "#67e8f9" : "#38bdf8"); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.font = "12px sans-serif"; ctx.fillText(n.searched ? `${n.label}(已搜)` : n.label, n.x - 24, n.y - 16);
+      });
+
+      if (state.trapSlot?.armed) { ctx.font = "20px sans-serif"; ctx.fillText("🪤", state.trapSlot.x - 10, state.trapSlot.y + 8); }
+
+      state.creatures.forEach(ent => {
+        if (!ent.alive) return;
+        ctx.beginPath(); ctx.arc(ent.x, ent.y, ent.detectR, 0, Math.PI * 2); ctx.strokeStyle = "rgba(251,191,36,0.22)"; ctx.setLineDash([5, 5]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(ent.x, ent.y, ent.atkR, 0, Math.PI * 2); ctx.strokeStyle = "rgba(239,68,68,0.52)"; ctx.stroke();
+        ctx.font = "22px sans-serif"; ctx.textAlign = "center"; ctx.fillText(CREATURES[ent.key].icon, ent.x, ent.y + 8);
+        ctx.font = "12px sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText(`${CREATURES[ent.key].name}(${ent.hp})`, ent.x, ent.y + 30); ctx.textAlign = "left";
+      });
+
+      ctx.beginPath(); ctx.arc(state.player.x, state.player.y, LOOT_RADIUS, 0, Math.PI * 2); ctx.strokeStyle = "rgba(103,232,249,0.28)"; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(state.player.x, state.player.y, getAttackRange(), 0, Math.PI * 2); ctx.strokeStyle = "rgba(56,189,248,0.45)"; ctx.stroke();
+      ctx.beginPath(); ctx.arc(state.player.x, state.player.y, 15, 0, Math.PI * 2); ctx.fillStyle = state.dead ? "#ef4444" : (isSprinting ? "#fbbf24" : "#38bdf8"); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.font = "12px sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText(state.weaponSlot ? `${state.weaponSlot.type === "rifle" ? "🔫" : "🗡️"}${state.weaponSlot.name}` : "空手", state.player.x - 24, state.player.y - 22);
+      ctx.restore();
+
+      ctx.fillStyle = "rgba(226,232,240,0.62)";
+      state.flakes.forEach(f => { if (!paused) { f.y += f.s; f.x -= 0.7; if (f.y > canvas.height) f.y = -5; if (f.x < 0) f.x = canvas.width; } ctx.fillRect(f.x, f.y, f.s, f.s); });
+
+      mctx.clearRect(0, 0, mini.width, mini.height);
+      const sx = mini.width / WORLD_W, sy = mini.height / WORLD_H;
+      state.buildings.forEach(b => { mctx.strokeStyle = b.kind === "normal" ? "#38bdf8" : "#94a3b8"; mctx.strokeRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy); });
+      mctx.fillStyle = "#fff"; mctx.beginPath(); mctx.arc(state.player.x * sx, state.player.y * sy, 3.5, 0, Math.PI * 2); mctx.fill();
+
+      const hh = String(Math.floor(state.minutes / 60)).padStart(2, "0"), mm = String(Math.floor(state.minutes % 60)).padStart(2, "0"), b = getCurrentBuilding();
+      document.getElementById("statusText").textContent = `第 ${state.day} 天｜${hh}:${mm}｜${b ? `${b.name}（${b.kind === "normal" ? "安穩" : "易驚醒"}）` : "室外"}`;
+      document.getElementById("coinsBadge").textContent = `🪙 ${state.coins} 幣`;
+      document.getElementById("questCycleBadge").textContent = `📋 任務刷新：剩 ${Math.max(0, state.questCycleStartDay + 5 - state.day)} 天`;
+      const tb = document.getElementById("traderBadge");
+      tb.className = state.trader.active ? "badge trader-on" : "badge trader-off";
+      tb.textContent = state.trader.active ? `🧳 商人：剩 ${Math.ceil(state.trader.timerMins)}分` : `🧳 商人：${Math.ceil(state.trader.cooldownMins)}分後`;
+      document.getElementById("equipText").textContent = `武器：${state.weaponSlot ? `${state.weaponSlot.type === "rifle" ? "🔫" : "🗡️"} ${state.weaponSlot.name}(${state.weaponSlot.durability})` : "無"}`;
+      document.getElementById("tempText").textContent = `體感：${getFeelsLikeTemp()}°C`;
+      document.getElementById("hpVal").textContent = Math.round(state.hp); document.getElementById("stamVal").textContent = Math.round(state.stamina);
+      document.getElementById("fatigueVal").textContent = Math.round(state.fatigue);
+      document.getElementById("waterVal").textContent = Math.round(state.water); document.getElementById("foodVal").textContent = Math.round(state.food);
+      document.getElementById("hpBar").style.width = `${state.hp}%`; document.getElementById("stamBar").style.width = `${state.stamina}%`;
+      document.getElementById("fatigueBar").style.width = `${state.fatigue}%`;
+      document.getElementById("waterBar").style.width = `${state.water}%`; document.getElementById("foodBar").style.width = `${state.food}%`;
+      document.getElementById("infoSummary").innerHTML = `⚙️ 廢料：<b>${state.scrap}</b>｜🪵 木材：<b>${state.wood}</b>｜🕯️ 火柴：<b>${state.matches}</b>｜🟫 皮革：<b>${state.leather}</b>`;
+      const tl = state.trapLoot;
+      document.getElementById("trapLootBox").innerHTML = (tl.rawMeat || tl.leather) ? `🪤 <b>陷阱獲物待領取</b>：生獸肉 x${tl.rawMeat}、皮革 x${tl.leather}（${tl.names.join("、")}）` : `🪤 陷阱獲物：無`;
+    }
+
+    resetGame();
+    setInterval(() => { updateAI(); if (!paused && !state.dead) { realAcc += 1 / 30; if (realAcc >= 1) { const s = Math.floor(realAcc); realAcc -= s; advanceMinutes(s * GAME_MINS_PER_REAL_SEC); } } render(); }, 1000 / 30);
+  </script>
+</body>
+</html>
